@@ -6,7 +6,7 @@ from typing import TypeVar
 import pytest
 from pydantic import BaseModel
 
-from forge_agent.llm import LLMResponse
+from forge_agent.llm import DemoLLMClient, LLMResponse
 from forge_agent.orchestrator import ForgeOrchestrator
 from forge_agent.sandbox import Sandbox, SandboxSecurityError
 from forge_agent.schemas import ArchitecturePlan, CodeBundle, FileSpec, GeneratedFile
@@ -120,4 +120,72 @@ def test_max_retries_exhausted_returns_failure_report(tmp_path: Path) -> None:
     assert report.success is False
     assert report.attempts == 2
     assert client.calls == ["architect", "builder", "debugger"]
+
+
+def test_demo_client_and_role_specific_models(tmp_path: Path) -> None:
+    arch = DemoLLMClient(model="demo/architect-pro")
+    build = DemoLLMClient(model="demo/coder-fast")
+    debug = DemoLLMClient(model="demo/debugger-pro")
+
+    orchestrator = ForgeOrchestrator(
+        client=arch,
+        workspace_dir=tmp_path / "demo_ws",
+        max_retries=2,
+        architect_client=arch,
+        builder_client=build,
+        debugger_client=debug,
+    )
+    report = orchestrator.run("Build a price * qty calculator")
+
+    assert report.success is True
+    assert report.attempts == 2
+    assert report.traces[0].model == "demo/architect-pro"
+    assert report.traces[1].model == "demo/coder-fast"
+    assert report.traces[3].model == "demo/debugger-pro"
+
+
+def test_regression_rollback_triggers_when_patch_breaks_more_tests(tmp_path: Path) -> None:
+    class RegressionClient:
+        def __init__(self) -> None:
+            self.model = "mock/regression"
+            self.debug_calls = 0
+
+        def complete_json(self, system_prompt: str, user_prompt: str, schema: type[T]) -> tuple[T, LLMResponse]:
+            if schema is ArchitecturePlan:
+                return (
+                    ArchitecturePlan(
+                        app_name="reg-test",
+                        summary="Two-test module",
+                        files=[FileSpec(path="m.py", purpose="mod"), FileSpec(path="test_m.py", purpose="tests")],
+                    ),  # type: ignore[return-value]
+                    LLMResponse("{}", 10, 10, 5, self.model),
+                )
+            if "Failing Command:" in user_prompt:
+                self.debug_calls += 1
+                if self.debug_calls == 1:
+                    # Worse patch: breaks BOTH tests (2 failed > 1 failed)
+                    return (
+                        CodeBundle(files=[GeneratedFile(path="m.py", content="def a(): return 0\ndef b(): return 0\n")]),  # type: ignore[return-value]
+                        LLMResponse("{}", 10, 10, 5, self.model),
+                    )
+                # Good patch on second debug
+                return (
+                    CodeBundle(files=[GeneratedFile(path="m.py", content="def a(): return 1\ndef b(): return 2\n")]),  # type: ignore[return-value]
+                    LLMResponse("{}", 10, 10, 5, self.model),
+                )
+            return (
+                CodeBundle(
+                    files=[
+                        GeneratedFile(path="m.py", content="def a(): return 1\ndef b(): return 0\n"),
+                        GeneratedFile(path="test_m.py", content="from m import a, b\ndef test_a(): assert a() == 1\ndef test_b(): assert b() == 2\n"),
+                    ]
+                ),  # type: ignore[return-value]
+                LLMResponse("{}", 10, 10, 5, self.model),
+            )
+
+    orchestrator = ForgeOrchestrator(client=RegressionClient(), workspace_dir=tmp_path / "reg_ws", max_retries=2)
+    report = orchestrator.run("Two-test module")
+
+    assert report.success is True
+    assert any("(after rollback)" in t.detail for t in report.traces if t.agent == "debugger")
 

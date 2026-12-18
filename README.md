@@ -33,10 +33,19 @@ pip install -e ".[dev]"
 pytest
 ```
 
-Run against OpenRouter:
+Run the offline self-healing demo (no API key required):
+
+```bash
+forge "Build a price calculator" --demo --out ./workspace
+```
+
+Or run live with role-specific models on OpenRouter:
 
 ```bash
 export OPENROUTER_API_KEY="sk-or-..."
-forge "Build a URL shortener service in Python with unit tests" --model openrouter/free --out ./workspace
+forge "Build a URL shortener service in Python with unit tests" \
+  --architect-model openrouter/free \
+  --builder-model qwen/qwen-2.5-7b-instruct:free \
+  --debugger-model openrouter/free
 ```
 
