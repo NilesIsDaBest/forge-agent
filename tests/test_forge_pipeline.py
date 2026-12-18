@@ -73,6 +73,12 @@ def test_sandbox_blocks_path_traversal(tmp_path: Path) -> None:
         sandbox.write_files([GeneratedFile(path="../escape.py", content="print('bad')")])
 
 
+def test_sandbox_blocks_disallowed_test_command(tmp_path: Path) -> None:
+    sandbox = Sandbox(tmp_path / "ws")
+    with pytest.raises(SandboxSecurityError):
+        sandbox.run_verification("rm -rf /")
+
+
 def test_self_healing_loop_recovers_from_buggy_build(tmp_path: Path) -> None:
     client = ScriptedLLMClient(broken_on_build=True)
     orchestrator = ForgeOrchestrator(client=client, workspace_dir=tmp_path / "ws", max_retries=2)
@@ -114,3 +120,4 @@ def test_max_retries_exhausted_returns_failure_report(tmp_path: Path) -> None:
     assert report.success is False
     assert report.attempts == 2
     assert client.calls == ["architect", "builder", "debugger"]
+

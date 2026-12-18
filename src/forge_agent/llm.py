@@ -53,6 +53,7 @@ class OpenRouterClient:
             raise ValueError("OPENROUTER_API_KEY is required for OpenRouterClient.")
         self.model = model
         self.timeout_seconds = timeout_seconds
+        self._http = httpx.Client(timeout=self.timeout_seconds)
 
     def complete_json(self, system_prompt: str, user_prompt: str, schema: type[T]) -> tuple[T, LLMResponse]:
         schema_json = json.dumps(schema.model_json_schema(), indent=2)
@@ -76,9 +77,8 @@ class OpenRouterClient:
         }
 
         t0 = time.perf_counter()
-        with httpx.Client(timeout=self.timeout_seconds) as client:
-            resp = client.post(self.API_URL, json=payload, headers=headers)
-            resp.raise_for_status()
+        resp = self._http.post(self.API_URL, json=payload, headers=headers)
+        resp.raise_for_status()
         latency_ms = int((time.perf_counter() - t0) * 1000)
 
         data = resp.json()
@@ -94,3 +94,4 @@ class OpenRouterClient:
             model=data.get("model", self.model),
         )
         return parsed, meta
+

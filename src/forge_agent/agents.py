@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from forge_agent.llm import LLMClient, LLMResponse
 from forge_agent.schemas import ArchitecturePlan, CodeBundle, ExecutionResult
@@ -53,7 +54,14 @@ class DebuggerAgent:
         workspace_files: dict[str, str],
         last_result: ExecutionResult,
     ) -> tuple[CodeBundle, LLMResponse]:
-        files_dump = json.dumps(workspace_files, indent=2)
+        # Prioritize files mentioned in the failing traceback and test files to minimize token bloat.
+        combined_err = f"{last_result.stdout}\n{last_result.stderr}"
+        focused = {
+            path: content
+            for path, content in workspace_files.items()
+            if path in combined_err or Path(path).name.startswith("test_")
+        }
+        files_dump = json.dumps(focused or workspace_files, indent=2)
         prompt = (
             f"Original Request:\n{user_prompt}\n\n"
             f"Current Files:\n{files_dump}\n\n"
@@ -62,3 +70,4 @@ class DebuggerAgent:
             f"STDERR:\n{last_result.stderr}"
         )
         return self.client.complete_json(self.SYSTEM_PROMPT, prompt, CodeBundle)
+

@@ -60,3 +60,4 @@ class ForgeRunReport(BaseModel):
     plan: ArchitecturePlan | None = None
     traces: list[StepTrace] = Field(default_factory=list)
     final_output: str = ""
+

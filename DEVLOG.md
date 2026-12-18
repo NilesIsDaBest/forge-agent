@@ -9,3 +9,4 @@
   - `agents.py` & `orchestrator.py`: `ArchitectAgent -> BuilderAgent -> Sandbox -> DebuggerAgent` self-healing loop.
   - `cli.py`: Rich terminal trace table and JSON report export.
 - **Verification** (`tests/test_forge_pipeline.py`): Added deterministic `pytest` suite covering path-traversal security, 2-attempt self-healing recovery, and retry-exhaustion handling.
+

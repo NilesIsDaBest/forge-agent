@@ -46,10 +46,16 @@ class Sandbox:
 
     def run_verification(self, command: str = "pytest -q", timeout_seconds: int = 30) -> ExecutionResult:
         parts = shlex.split(command)
-        if parts and parts[0] == "pytest":
+        if not parts:
+            raise SandboxSecurityError("Empty verification command.")
+
+        # Enforce allowlisted Python test runners only.
+        if parts[0] == "pytest":
             parts = [sys.executable, "-m", "pytest", *parts[1:]]
-        elif parts and parts[0] == "python":
+        elif parts[0] in ("python", "python3") and len(parts) >= 3 and parts[1] == "-m" and parts[2] in ("pytest", "unittest"):
             parts = [sys.executable, *parts[1:]]
+        else:
+            raise SandboxSecurityError(f"Disallowed verification command: {command}")
 
         t0 = time.perf_counter()
         proc = subprocess.run(
@@ -67,3 +73,4 @@ class Sandbox:
             stderr=proc.stderr,
             duration_ms=duration_ms,
         )
+

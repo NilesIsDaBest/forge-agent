@@ -39,3 +39,4 @@ Run against OpenRouter:
 export OPENROUTER_API_KEY="sk-or-..."
 forge "Build a URL shortener service in Python with unit tests" --model openrouter/free --out ./workspace
 ```
+
